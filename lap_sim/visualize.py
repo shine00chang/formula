@@ -6,7 +6,7 @@ from matplotlib.collections import LineCollection
 
 from models import *
 
-PSI0 = -np.pi/3
+PSI0 = -np.pi/2
 
 def visualize(data):
     # Plots to make
@@ -224,12 +224,15 @@ def visualize_on_track(data):
         fig.colorbar(lc, ax=ax, label=label)
         fig.tight_layout()
 
+        return ax
+
     # speed
-    plot_along_track(data["v"], "Speed (m/s)", "Track colored by speed", "viridis", plt.Normalize(0, data["v"].max()))
+    ax_v = plot_along_track(data["v"], "Speed (m/s)", "Track colored by speed", "viridis", plt.Normalize(0, data["v"].max()))
 
     # longitudinal acceleration (green = accelerating, red = braking, centered on zero)
     a_lim = max(float(np.abs(data["a"]).max()), 1e-6)
-    plot_along_track(data["a"], "Longitudinal acceleration (m/s²)", "Track colored by longitudinal acceleration",
+    ax_a = plot_along_track(data["a"], "Longitudinal acceleration (m/s²)", "Track colored by longitudinal acceleration",
                "RdYlGn", plt.Normalize(-a_lim, a_lim))
 
+    return ax_v, ax_a
 

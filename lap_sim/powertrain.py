@@ -8,6 +8,9 @@ from inverter_loss import inverter_loss
 from models import *
 
 def sim_powertrain(car, limit, data, *, verbose=True):
+    """
+        Data: In the shape of { "t": ndarray, "torque": ndarray, "rpm": ndarray }
+    """
 
     def log(*args, **kwargs):
         if verbose:
@@ -83,6 +86,8 @@ def sim_powertrain(car, limit, data, *, verbose=True):
     log(f"[powertrain] heat, pack:        {pack_heat:.1f} W")
     log(f"[powertrain] heat, motor:       {motor_heat:.1f} W")
     log(f"[powertrain] heat, inverter:    {inverter_heat:.1f} W")
+    log(f"[powertrain] mean speed:        {np.mean(data["v"]):.2f} m/s")
+    log(f"[powertrain] total distance:    {np.trapezoid(data["v"], x=data["t"]):.2f} m")
     log("[powertrain] END")
 
     # == output ==

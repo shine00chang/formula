@@ -167,73 +167,59 @@ def score_function (energy, lap_time):
     return score_eff + score_time + score_laps
 
 
+other_schools = [
+    # {
+    #     "energy_used": 138.7,
+    #     "lap_time": 90.4,
+    #     "label": "Mk11"
+    # },
+    {
+        "energy_used":  241,
+        "lap_time": 59.65,
+        "label": "OSU"
+    },
+    {
+        "energy_used":  148,
+        "lap_time": 65.19,
+        "label": "UPitt"
+    },
+    {
+        "energy_used":  212,
+        "lap_time": 63.4,
+        "label": "SLO"
+    },
+    {
+        "energy_used":  212,
+        "lap_time": 69,
+        "label": "UPenn"
+    },
+    {
+        "energy_used":  240,
+        "lap_time": 67.042,
+        "label": "CMU"
+    },
+    {
+        "energy_used":  189,
+        "lap_time": 69.78,
+        "label": "UWM"
+    },
+    {
+        "energy_used":  266,
+        "lap_time": 70.11,
+        "label": "Texas A&M"
+    },
+]
 
-def lap_space_visualize (points, score_function, size_axis="power", color_axis="power"):
+def lap_space_visualize (points, score_function, size_axis="power", color_axis="power", other_points=[]):
     # Plots:
     # - Plot lap_time over energy_used as a scatter plot
     #   Color shows the power limit and marker size shows the accel limit, so each dot can be traced
     #   back to the limits that produced it.
-    if not points:
-        print("[scan] no points to plot")
-        return
+    # if not points:
+    #     print("[scan] no points to plot")
+    #     return
     
-    # Data points from other sources. Plotted as reference
-    AS_points = [
-        {
-            "energy_used": 459,
-            "lap_time": 61.8,
-        },
-        {
-            "energy_used": 258,
-            "lap_time": 67.6,
-        },
-        {
-            "energy_used": 349,
-            "lap_time": 62.5,
-        },
-    ]
-    other_points = [
-        # {
-        #     "energy_used": 138.7,
-        #     "lap_time": 90.4,
-        #     "label": "Mk11"
-        # },
-        {
-            "energy_used":  241,
-            "lap_time": 59.65,
-            "label": "OSU"
-        },
-        {
-            "energy_used":  148,
-            "lap_time": 65.19,
-            "label": "UPitt"
-        },
-        {
-            "energy_used":  212,
-            "lap_time": 63.4,
-            "label": "SLO"
-        },
-        {
-            "energy_used":  212,
-            "lap_time": 69,
-            "label": "UPenn"
-        },
-        {
-            "energy_used":  240,
-            "lap_time": 67.042,
-            "label": "CMU"
-        },
-        {
-            "energy_used":  189,
-            "lap_time": 69.78,
-            "label": "UWM"
-        },
-        {
-            "energy_used":  266,
-            "lap_time": 70.11,
-            "label": "Texas A&M"
-        },
-    ]
+    other_points = other_points + other_schools
 
     energy = np.array([p["energy_used"] for p in points])            # Wh
     lap_time = np.array([p["lap_time"] for p in points])             # s
@@ -325,7 +311,6 @@ def lap_space_visualize (points, score_function, size_axis="power", color_axis="
     ax.set_title("Lap time vs. energy used")
     ax.grid(True, alpha=0.3)
     fig.tight_layout()
-    plt.show()
 
 
 
@@ -337,20 +322,21 @@ if __name__ == "__main__":
     limit_min.lat = 1.8 * 9.8
     limit_min.lon = 1.8 * 9.8
     limit_min.brake = 0.4 * 9.8
-    limit_min.accel = 200 * mk12.FDR / (mk12.mass * mk12.wheelR)
+    limit_min.accel = 150 * mk12.FDR / (mk12.mass * mk12.wheelR)
     limit_min.power = 70e3   # W
-    limit_min.motor = 4000   # rpm
-    # limit_min.regen_torque_max = [
-    #     lambda rpm: -mk12.charge_current_max * mk12.pack_voltage() / (2 * np.pi / 60 * rpm),
-    #     lambda rpm: np.ones(np.shape(rpm)) * -40,
-    #     lambda rpm: np.zeros(np.shape(rpm))
-    # ]
-    limit_min.regen_torque_max = lambda rpm: np.ones(np.shape(rpm)) * -40
+    limit_min.motor = 6000   # rpm
+    limit_min.regen_torque_max = [
+    #    lambda rpm: -mk12.charge_current_max * mk12.pack_voltage() / (2 * np.pi / 60 * rpm),
+        lambda rpm: np.ones(np.shape(rpm)) * -30,
+        lambda rpm: np.zeros(np.shape(rpm))
+    ]
+    #limit_min.regen_torque_max = lambda rpm: np.ones(np.shape(rpm)) * -40
 
     limit_max = copy.copy(limit_min)
-    limit_max.brake = 1 * 9.8
-    limit_max.motor = 6000
+    limit_max.brake = 1.5 * 9.8
 
     # Run
-    points = lap_space_scan(limit_min, limit_max, 5, mk12)
-    lap_space_visualize(points, score_function, "brake", "motor")
+    points = lap_space_scan(limit_min, limit_max, 10, mk12)
+    lap_space_visualize(points, score_function, "motor", "brake")
+
+    plt.show()

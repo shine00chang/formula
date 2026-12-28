@@ -19,7 +19,7 @@
 
 import matplotlib.pyplot as plt
 
-from track import sim_track 
+from track2 import sim_track 
 from powertrain import sim_powertrain
 from visualize import visualize, visualize_on_track
 from models import *
@@ -30,12 +30,12 @@ if __name__ == "__main__":
     limit = LapLimits()
     limit.lat = 1.8 * 9.8
     limit.lon = 1.8 * 9.8
-    limit.brake = 0.4 * 9.8
-    limit.accel = 200 * mk12.drivetrain_eff * mk12.FDR / (mk12.mass * mk12.wheelR)
+    limit.brake = 0.5 * 9.8
+    limit.accel = 220 * mk12.drivetrain_eff * mk12.FDR / (mk12.mass * mk12.wheelR)
     limit.power = 70e3   # W
     limit.motor = 6000   # rpm
     #limit.regen_torque_max = lambda rpm: -car.charge_current_max * car.pack_voltage() / (2 * np.pi / 60 * rpm) 
-    limit.regen_torque_max = lambda rpm: np.ones(np.shape(rpm)) * -40
+    limit.regen_torque_max = lambda rpm: np.ones(np.shape(rpm)) * -50
 
     # guesstimated top formula car
     # car = Car()
@@ -54,7 +54,7 @@ if __name__ == "__main__":
 
     print(f"[main] Accel limit: {limit.accel:.2f} m/s2")
 
-    lap_data = sim_track("2022 Michigan Endurance June - One Lap.csv", mk12, limit)
+    lap_data = sim_track("2022 Endurance.csv", mk12, limit)
     lap_data = sim_powertrain(mk12, limit, lap_data)
     visualize(lap_data)
     visualize_on_track(lap_data)

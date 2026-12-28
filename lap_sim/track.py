@@ -384,7 +384,7 @@ def sim_track(track_file, car, limits, *, verbose=True):
         #    - turn: friction ellipse, (a_lat / lat)^2 + (a_long / accel)^2 = 1, with a_lat = v^2 / r.
         #      The grip used for cornering is not available for accelerating, so max a_long
         #      falls to zero as the car reaches the turn's max speed. Still power limited.
-        # 2. Speed cap from the track ahead (see speed_cap). The car follows the cap down when
+        # 2. Speed cap from the track ahead. The car follows the cap down when
         #    it has to brake, and cannot slow faster than limits.brake.
         a_lon = limits.lon
         if section["type"] != "straight" and section["radius"] != 0:
