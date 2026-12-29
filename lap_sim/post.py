@@ -7,9 +7,9 @@ from inverter_loss import inverter_loss
 
 from models import *
 
-def sim_powertrain(car, limit, data, *, verbose=True):
+def sim_post(car, limit, data, *, verbose=True):
     """
-        Data: In the shape of { "t": ndarray, "torque": ndarray, "rpm": ndarray }
+        Data: In the shape of { t, s, v, a: ndarray }
     """
 
     def log(*args, **kwargs):
@@ -18,7 +18,7 @@ def sim_powertrain(car, limit, data, *, verbose=True):
 
     # Now with all the driving states calculated, let's find some PT-relevant stats
     log("=" * 60)
-    log("[powertrain] START")
+    log("[post] START")
 
     dt = float(np.mean(np.diff(data["t"])))
 
@@ -27,16 +27,19 @@ def sim_powertrain(car, limit, data, *, verbose=True):
     # 2. max regen torque: I = P / V = k*tau*w / V. 
     # 3. motor power: clamp motor torque and k*tau*w
 
-    wheel_torque = data["torque"]
+    v_to_rpm = np.vectorize(lambda v: 60 * v * car.FDR / (2 * np.pi * car.wheelR))
+
+    rpm = v_to_rpm(data["v"])
+    wheel_torque = (car.mass * data["a"]) * car.wheelR
     motor_torque = wheel_torque / car.FDR * np.where(wheel_torque > 0, 1/car.drivetrain_eff, car.drivetrain_eff)
-    motor_torque = np.maximum(limit.regen_torque_max(data["rpm"]), motor_torque)
-    motor_power = motor_torque * data["rpm"] * 2 * np.pi / 60
+    motor_torque = np.maximum(limit.regen_torque_max(rpm), motor_torque)
+    motor_power = motor_torque * rpm * 2 * np.pi / 60
 
     # == Find V & I ==
     # TODO: inverter loss is a manufacturer-given function of V and I. This makes it difficult to solve in
     # reverse. I've simplified it to assume 500W losses average, which is around the average for most run profiles
     inverter_power = 500
-    motor_e = motor_efficiency(data["rpm"], wheel_torque / car.FDR)
+    motor_e = motor_efficiency(rpm, wheel_torque / car.FDR)
     pack_power = np.where(motor_power >= 0, motor_power / motor_e + inverter_power, motor_power * motor_e - inverter_power)
 
     energy_used = float(np.sum(pack_power) * dt)  # J
@@ -78,21 +81,23 @@ def sim_powertrain(car, limit, data, *, verbose=True):
     # == log results ==
     drive_energy = float(np.sum(pack_power[pack_power > 0]) * dt)
     regen_energy = float(-np.sum(pack_power[pack_power < 0]) * dt)
-    log(f"[powertrain] net energy used:   {energy_used / 1e6:.3f} MJ  "
+    log(f"[post] net energy used:   {energy_used / 1e6:.3f} MJ  "
           f"({energy_used / 3600:.0f} Wh, {energy_used / 3.6e6:.3f} kWh)")
-    log(f"[powertrain] drive / regen:     {drive_energy / 3600:.0f} Wh / {regen_energy / 3600:.0f} Wh")
-    log(f"[powertrain] peak pack power:   {pack_power.max() / 1000:.1f} kW")
-    log(f"[powertrain] current RMS:       {current_rms:.2f} A")
-    log(f"[powertrain] heat, pack:        {pack_heat:.1f} W")
-    log(f"[powertrain] heat, motor:       {motor_heat:.1f} W")
-    log(f"[powertrain] heat, inverter:    {inverter_heat:.1f} W")
-    log(f"[powertrain] mean speed:        {np.mean(data["v"]):.2f} m/s")
-    log(f"[powertrain] total distance:    {np.trapezoid(data["v"], x=data["t"]):.2f} m")
-    log("[powertrain] END")
+    log(f"[post] drive / regen:     {drive_energy / 3600:.0f} Wh / {regen_energy / 3600:.0f} Wh")
+    log(f"[post] peak pack power:   {pack_power.max() / 1000:.1f} kW")
+    log(f"[post] current RMS:       {current_rms:.2f} A")
+    log(f"[post] heat, pack:        {pack_heat:.1f} W")
+    log(f"[post] heat, motor:       {motor_heat:.1f} W")
+    log(f"[post] heat, inverter:    {inverter_heat:.1f} W")
+    log(f"[post] mean speed:        {np.mean(data["v"]):.2f} m/s")
+    log(f"[post] total distance:    {np.trapezoid(data["v"], x=data["t"]):.2f} m")
+    log("[post] END")
 
     # == output ==
     out = {
         **data,
+        "torque": wheel_torque,
+        "rpm": rpm,
         "motor_torque": motor_torque,
         "pack_power": pack_power,
         "voltage": voltage,

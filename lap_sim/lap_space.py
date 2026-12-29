@@ -83,7 +83,7 @@ def lap_space_scan (limits_min, limits_max, n_per_axis, car):
     # Convenience function maps relevant inputs and outputs only relevant outputs
     def lap_wrapper (lim):
         out = lap_sim.sim_track(track, car, lim, verbose=False)
-        out = lap_sim.sim_powertrain(car, lim, out, verbose=False)
+        out = lap_sim.sim_post(car, lim, out, verbose=False)
         return {
             "power": lim.power,
             "accel": lim.accel, #m/s2, convert back into Nm

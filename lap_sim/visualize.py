@@ -62,141 +62,8 @@ def visualize(data):
 
 def visualize_on_track(data):
     # == Track Plots ==
-    # plots track bounds on the given axis
-    def plot_track_bounds(ax):
-        sections = data["sections"]
 
-        perp = lambda psi: np.array([np.cos(psi + np.pi/2), np.sin(psi + np.pi/2)])  # 90 deg left of the heading
-        tang = lambda psi: np.array([np.cos(psi), np.sin(psi)])
-
-        D = TRACK_WIDTH / 2
-        ds = 0.25
-        P = np.zeros(2)   # centerline position
-        psi = PSI0         # heading
-        path1 = (P + D * perp(psi))[None, :]   # left edge, starts at the first point
-        path2 = (P - D * perp(psi))[None, :]   # right edge
-
-        for sec in sections:
-            L = sec["length_track"]
-            R = sec["radius_track"]
-            n = max(2, int(math.ceil(L / ds)) + 1)
-            t = np.linspace(0.0, L, n)[1:]     # skip t = 0, that point is already the end of the path
-
-            if sec["type"] == "straight":
-                path1 = np.concatenate([path1, path1[-1] + np.outer(t, tang(psi))])
-                path2 = np.concatenate([path2, path2[-1] + np.outer(t, tang(psi))])
-                P = P + L * tang(psi)
-            else:
-                s = 1 if sec["type"] == "left" else -1      # left = counter-clockwise
-                theta = L / R
-                O = P + s * R * perp(psi)                   # center of the turn
-                phi = psi - s * np.pi / 2 + s * t / R     # polar angle about O
-                circ = np.column_stack(tang(phi))
-
-                # the left edge is the inside edge of a left turn and the outside edge of a right turn
-                path1 = np.concatenate([path1, O + max(R - s * D, 0.0) * circ])
-                path2 = np.concatenate([path2, O + max(R + s * D, 0.0) * circ])
-                P = O + R * circ[-1]                        # end of the centerline arc
-                psi = psi + s * theta
-
-        for path in (path1, path2):
-            segments = np.stack([path[:-1], path[1:]], axis=1)   # (n - 1, 2, 2): one segment per pair of points
-            ax.add_collection(LineCollection(segments, linestyle='-', colors='blue', linewidth=1))
-        ax.autoscale_view()
-
-
-    # Build the track centerline from the sections (straights go straight, turns are arcs
-    # of the given radius; left = counter-clockwise, right = clockwise), using the track
-    # geometry ("radius_track" / "length_track"; falls back to "radius" / "length" if absent).
-    # Sim distance runs along each section's "length" (the racing line's length in a turn),
-    # so every sample is placed by how far through its section it is.
-    # Also returns the racing line entry / exit points of the turns (R1 and R2 from the center
-    # of the turn, set by each section's "entry" and "exit"), for the red dots.
-    def make_track_time_segments(sections, distances, ds=0.25):
-
-        perp = lambda psi: np.array([np.cos(psi + np.pi/2), np.sin(psi + np.pi/2)])  # 90 deg left of the heading
-        tang = lambda psi: np.array([np.cos(psi), np.sin(psi)])
-        rot = lambda psi: np.array([[np.sin(psi), np.cos(psi)], [-np.cos(psi), np.sin(psi)]])  # (dx right, dy forward) -> world
-
-        path = np.empty((0,2))
-        path_dist = np.empty((0))
-        dots = []
-        P = np.zeros(2)
-        D = 0
-        psi = PSI0
-        for sec in sections:
-            L0 = sec["length_track"]
-            R0 = sec["radius_track"]
-            L = sec.get("length", L0)
-            R = sec.get("radius", R0)
-
-            # if straight, simple: from the racing line's start to its end
-            if sec["type"] == "straight":
-                start = P + rot(psi) @ sec["Da"]
-                end = P + L0 * tang(psi) + rot(psi) @ sec["Db"]
-                n = max(2, int(math.ceil(L / ds)) + 1)
-                t = np.linspace(0.0, L, n)
-                pts = start + np.outer(np.linspace(0.0, 1.0, n), end - start)
-                path = np.concatenate([path, pts])
-                path_dist = np.concatenate([path_dist, D+t])
-                P = P + L0 * tang(psi) 
-                D += sec["length"]
-                continue
-
-            # if turn
-            theta = L / R
-            theta0 = L0 / R0
-
-            n = max(2, int(math.ceil(L / ds)) + 1)
-            t = np.linspace(0.0, L, n)
-
-            s = 1 if sec["type"] == "left" else -1      # left = counter-clockwise
-
-            # geometric end of the section
-            O = P + s * R0 * perp(psi)                  # center of the turn
-            P_end = O + R0 * tang(psi - s * np.pi / 2 + s * theta0)
-            psi_end = psi + s * theta0
-
-            # racing line start and end, shifted from the geometric ones
-            start = P + rot(psi) @ sec["Da"]
-            end = P_end + rot(psi_end) @ sec["Db"]
-
-            # the chord of an arc points half its sweep past the heading at its start
-            chord = end - start
-            h = np.arctan2(chord[1], chord[0]) - s * theta / 2
-            O = start + s * R * perp(h)                 # center of the racing arc
-            phi = h - s * np.pi / 2 + s * t / R         # polar angle about O
-            circ = np.column_stack(tang(phi))
-            path = np.concatenate([path, O + R * circ])
-            path_dist = np.concatenate([path_dist, D+t])
-
-            # corner entry & exit point markers
-            if sec["Da"].any():
-                dots.append(start)
-            if sec["Db"].any():
-                dots.append(end)
-
-            P = P_end
-            psi = psi_end
-            D += sec["length"]
-
-
-        # for every time segment i, find the largest k where path_dist[k] < distance[i].
-        # then interpolate between path[k][k+1] through path_dist[k:k+1] and distance[i]
-        # for x[i] y[i].
-
-
-
-        k = np.clip(np.searchsorted(path_dist, distances, side="right"), 0, len(path_dist) - 1)
-        x = np.interp(distances, path_dist, path[:, 0])
-        y = np.interp(distances, path_dist, path[:, 1])
-        dots = np.array(dots)
-        points = np.column_stack([x, y]).reshape(-1, 1, 2)
-        segments = np.concatenate([points[:-1], points[1:]], axis=1)
-
-        return segments, dots 
-
-    segments, dots = make_track_time_segments(data["sections"], data["distance"])
+    segments = np.stack([data["points"], np.roll(data["points"], -1, axis=0)], axis=1)
 
     # plots some time series onto racing line 
     def plot_along_track(values, label, title, cmap, norm):
@@ -210,16 +77,10 @@ def visualize_on_track(data):
         ax.legend()
         ax.grid(True, alpha=0.3)
 
-        plot_track_bounds(ax)
-
         lc = LineCollection(segments, cmap=cmap, norm=norm, linewidth=6)
         lc.set_array(0.5 * (values[:-1] + values[1:]))  # color each segment by its mean value
         ax.add_collection(lc)
         ax.plot(segments[0][0][0], segments[0][0][1], "ko", markersize=6, label="Start")
-
-        # plot dots
-        if len(dots):
-            ax.plot(dots[:,0], dots[:,1], "x", color="red", markersize=2, label="Racing line entry / exit", zorder=3)
 
         fig.colorbar(lc, ax=ax, label=label)
         fig.tight_layout()
@@ -228,6 +89,9 @@ def visualize_on_track(data):
 
     # speed
     ax_v = plot_along_track(data["v"], "Speed (m/s)", "Track colored by speed", "viridis", plt.Normalize(0, data["v"].max()))
+
+    k_lim = np.abs(data["kappa"]).max()
+    ax_k = plot_along_track(np.abs(data["kappa"]), "Curvature (1/m)", "Track colored by curvature", "viridis", plt.Normalize(0, k_lim))
 
     # longitudinal acceleration (green = accelerating, red = braking, centered on zero)
     a_lim = max(float(np.abs(data["a"]).max()), 1e-6)

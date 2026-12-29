@@ -19,8 +19,8 @@
 
 import matplotlib.pyplot as plt
 
-from track2 import sim_track 
-from powertrain import sim_powertrain
+from track import sim_track 
+from post import sim_post
 from visualize import visualize, visualize_on_track
 from models import *
 
@@ -54,8 +54,9 @@ if __name__ == "__main__":
 
     print(f"[main] Accel limit: {limit.accel:.2f} m/s2")
 
-    lap_data = sim_track("2022 Endurance.csv", mk12, limit)
-    lap_data = sim_powertrain(mk12, limit, lap_data)
+    lap_data = sim_track("datasets/mk12_MIS_tyler_racing_line.csv", mk12, limit)
+    #lap_data = sim_track("2022 Endurance.csv", mk12, limit)
+    lap_data = sim_post(mk12, limit, lap_data)
     visualize(lap_data)
     visualize_on_track(lap_data)
 
