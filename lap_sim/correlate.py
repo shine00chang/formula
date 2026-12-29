@@ -244,40 +244,40 @@ def compare(filename, car, limit):
     ax2.set_ylabel("Curvature [1/m]")
 
     # == Figure 3: Overlaid pack power ==
-    fig3, ax3 = plt.subplots(figsize=(14, 7))
-    for name, d, t, ls, color in sets:
-        ax3.plot(t, d["pack_power"] / 1000, color=color, linestyle=ls,
-                 linewidth=0.7, label=f"{name} Power")
-    ax3.axhline(0, color="k", linewidth=0.5)
-    ax3.set_ylabel("Pack power (kW)")
-    ax3.set_xlabel("Time (s)")
-    ax3.grid(True, alpha=0.3)
-    ax3.legend(loc="upper right", frameon=True)
-    ax3.set_title(
-        f"[{filename}] Pack power over lap | "
-        f"Net energy — AS: {AS_data['energy_used'] / 3.6e6:.3f} kWh, "
-        f"Lap Sim: {lap_data1['energy_used'] / 3.6e6:.3f} kWh, "
-        f"Lap Sim 2: {lap_data2['energy_used'] / 3.6e6:.3f} kWh"
-    )
-    fig3.tight_layout()
+    # fig3, ax3 = plt.subplots(figsize=(14, 7))
+    # for name, d, t, ls, color in sets:
+    #     ax3.plot(t, d["pack_power"] / 1000, color=color, linestyle=ls,
+    #              linewidth=0.7, label=f"{name} Power")
+    # ax3.axhline(0, color="k", linewidth=0.5)
+    # ax3.set_ylabel("Pack power (kW)")
+    # ax3.set_xlabel("Time (s)")
+    # ax3.grid(True, alpha=0.3)
+    # ax3.legend(loc="upper right", frameon=True)
+    # ax3.set_title(
+    #     f"[{filename}] Pack power over lap | "
+    #     f"Net energy — AS: {AS_data['energy_used'] / 3.6e6:.3f} kWh, "
+    #     f"Lap Sim: {lap_data1['energy_used'] / 3.6e6:.3f} kWh, "
+    #     f"Lap Sim 2: {lap_data2['energy_used'] / 3.6e6:.3f} kWh"
+    # )
+    # fig3.tight_layout()
 
     # == Figure 4: Overlaid pack current and voltage ==
-    fig4, ax4 = plt.subplots(figsize=(14, 7))
-    ax4_v = ax4.twinx()
-    lines4 = []
-    for name, d, t, ls, color in sets:
-        (i_line,) = ax4.plot(t, d["current"], color=color, linestyle=ls,
-                             linewidth=0.7, label=f"{name} Current")
-        (v_line,) = ax4_v.plot(t, d["voltage"], color=color, linestyle=ls,
-                               linewidth=0.7, alpha=0.65, label=f"{name} Voltage")
-        lines4.extend([i_line, v_line])
-    ax4.set_ylabel("Current (A)")
-    ax4_v.set_ylabel("Voltage (V)")
-    ax4.set_xlabel("Time (s)")
-    ax4.set_title(f"[{filename}] Pack current and voltage")
-    ax4.grid(True, alpha=0.3)
-    ax4.legend(handles=lines4, loc="upper right", ncol=2, frameon=True)
-    fig4.tight_layout()
+    # fig4, ax4 = plt.subplots(figsize=(14, 7))
+    # ax4_v = ax4.twinx()
+    # lines4 = []
+    # for name, d, t, ls, color in sets:
+    #     (i_line,) = ax4.plot(t, d["current"], color=color, linestyle=ls,
+    #                          linewidth=0.7, label=f"{name} Current")
+    #     (v_line,) = ax4_v.plot(t, d["voltage"], color=color, linestyle=ls,
+    #                            linewidth=0.7, alpha=0.65, label=f"{name} Voltage")
+    #     lines4.extend([i_line, v_line])
+    # ax4.set_ylabel("Current (A)")
+    # ax4_v.set_ylabel("Voltage (V)")
+    # ax4.set_xlabel("Time (s)")
+    # ax4.set_title(f"[{filename}] Pack current and voltage")
+    # ax4.grid(True, alpha=0.3)
+    # ax4.legend(handles=lines4, loc="upper right", ncol=2, frameon=True)
+    # fig4.tight_layout()
 
     # == Figure 5: Speed and acceleration over time ==
     fig5, axes5 = plt.subplots(2, 1, figsize=(14, 9), sharex=True)
@@ -427,7 +427,7 @@ def grab_limit(filename, car):
     print(150 * car.drivetrain_eff * car.FDR / (car.mass * car.wheelR * 9.8))
     durations, bin_edges = make_histogram(t, lon_a, xlabel="Lon. Accel. (G)", bins=40, range=(-2, 2), weights=dt, plot=True)
 
-    limit.brake = -bin_edges[np.where(np.cumsum(durations) > 10)[0][0]] * 9.8
+    limit.brake = -bin_edges[np.where(np.cumsum(durations) > 2)[0][0]] * 9.8
     limit.accel = bin_edges[40-np.where(np.cumsum(durations[::-1]) > 2)[0][0]] * 9.8
 
     if limit.brake < 0.2*9.8:
@@ -457,9 +457,9 @@ if __name__ == "__main__":
         "mk12_endurance_220nm_fullpush.csv"
     ]
     limits = [grab_limit(file, mk12) for file in files]
-    correlate(files, mk12, limits)
+    #correlate(files, mk12, limits)
 
-    i = files.index("mk12_endurance_220nm_coasting.csv")
-    #compare(files[i], mk12, limits[i])
+    i = files.index("mk12_endurance_220nm_fullpush.csv")
+    compare(files[i], mk12, limits[i])
 
     plt.show()

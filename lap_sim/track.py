@@ -24,7 +24,7 @@ def sim_track(
     *,
     verbose=True,
     step_size=0.5,
-    smooth_sigma=1.0,  # metres
+    smooth_sigma=0.5,  # metres
     initial_speed=15.0,
 ):
     """Simulate a lap on a Motec XY path.
