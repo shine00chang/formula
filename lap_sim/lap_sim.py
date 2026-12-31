@@ -28,7 +28,7 @@ if __name__ == "__main__":
     print("==Lap Sim==")
 
     limit = LapLimits()
-    limit.lat = 1.8 * 9.8
+    limit.lat = 1.3 * 9.8
     limit.lon = 1.8 * 9.8
     limit.brake = 0.5 * 9.8
     limit.accel = 220 * mk12.drivetrain_eff * mk12.FDR / (mk12.mass * mk12.wheelR)

@@ -1,0 +1,6 @@
+label,lap_time,energy_used
+mk12_endurance_150nm_fullpush.csv,63.82,234.65444243115638
+mk12_endurance_150nm_standard.csv,65.46,151.3523084862327
+mk12_endurance_220nm_coasting.csv,66.05,166.40605466481165
+mk12_endurance_220nm_fullpush.csv,63.04,268.7841851330525
+mk12_endurance_220nm_coasting.csv,66.05,166.40605466481165

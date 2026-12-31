@@ -30,8 +30,8 @@ def sim_track(
     """Simulate a lap on a Motec XY path.
 
     ``track_file`` is a Motec CSV with the same position columns used in
-    test.py.  The returned ``t``, ``s``, ``v`` and ``a`` arrays include the
-    initial point and the closing point of the lap.  ``torque`` and ``rpm``
+    test.[118;1:3upy.  The path is open: the returned arrays run from
+    the first sample to the last, with no segment joining them.  ``torque`` and ``rpm``
     are derived outputs retained for sim_powertrain compatibility.
     """
 
@@ -71,38 +71,39 @@ def sim_track(
             raise ValueError(f"{path}: need at least three valid XY samples")
         return points
 
-    def resample_closed(points, ds):
+    def resample_open(points, ds):
         # Remove consecutive duplicates before building an invertible arc-length
-        # parameterization, then include the closing edge in the cumulative length.
+        # parameterization. The path runs from the first sample to the last.
         keep = np.r_[True, np.linalg.norm(np.diff(points, axis=0), axis=1) > 1e-12]
         points = points[keep]
-        if np.linalg.norm(points[0] - points[-1]) <= 1e-12:
-            points = points[:-1]
-        closed_points = np.vstack([points, points[0]])
-        lengths = np.linalg.norm(np.diff(closed_points, axis=0), axis=1)
+        lengths = np.linalg.norm(np.diff(points, axis=0), axis=1)
         cumulative = np.r_[0.0, np.cumsum(lengths)]
         total = float(cumulative[-1])
         n_intervals = max(3, int(round(total / ds)))
-        sample_s = np.linspace(0.0, total, n_intervals, endpoint=False)
-        xy = interp1d(cumulative, closed_points, axis=0, kind="linear")(sample_s)
+        sample_s = np.linspace(0.0, total, n_intervals + 1)
+        xy = interp1d(cumulative, points, axis=0, kind="linear")(sample_s)
         return xy, total / n_intervals
 
     def smooth_and_curvature(points, sigma):
-        x = gaussian_filter1d(points[:, 0], sigma=sigma, mode="wrap")
-        y = gaussian_filter1d(points[:, 1], sigma=sigma, mode="wrap")
+        # Extend each end by point reflection, which continues the path in the
+        # direction it was heading, so the filter never joins end to start.
+        pad = min(int(math.ceil(4 * sigma)) + 1, len(points) - 1)
+        ext = np.pad(points, ((pad, pad), (0, 0)), mode="reflect", reflect_type="odd")
+        if sigma > 0:
+            ext = gaussian_filter1d(ext, sigma=sigma, axis=0, mode="nearest")
 
-        # Periodic central differences, per sample. They give exactly zero for a
-        # constant, so the result does not depend on where the XY origin is.
-        def d1(q):
-            return 0.5 * (np.roll(q, -1) - np.roll(q, 1))
+        d1 = 0.5 * (ext[2:] - ext[:-2])
+        d2 = ext[2:] - 2.0 * ext[1:-1] + ext[:-2]
+        denom = (d1[:, 0] ** 2 + d1[:, 1] ** 2) ** 1.5 + 1e-12
+        kappa = (d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / denom
+        kappa = kappa[pad - 1 : pad - 1 + len(points)]
 
-        def d2(q):
-            return np.roll(q, -1) - 2.0 * q + np.roll(q, 1)
-
-        dx, dy, ddx, ddy = d1(x), d1(y), d2(x), d2(y)
-        denom = (dx * dx + dy * dy) ** 1.5 + 1e-12
-        kappa = (dx * ddy - dy * ddx) / denom
-        return np.column_stack((x, y)), kappa
+        # The reflection forces curvature toward zero at the very ends, so hold
+        # the nearest reliable value there.
+        edge = min(int(math.ceil(3 * sigma)) + 1, (len(points) - 1) // 2)
+        kappa[:edge] = kappa[edge]
+        kappa[-edge:] = kappa[-edge - 1]
+        return ext[pad : pad + len(points)], kappa
 
     if step_size <= 0 or smooth_sigma < 0:
         raise ValueError("step_size must be positive and smooth_sigma must be nonnegative")
@@ -111,10 +112,10 @@ def sim_track(
     log("=" * 60)
     log(f"[track] reading Motec XY path: {track_file}")
     raw_xy = read_motec_xy(track_file)
-    xy, ds = resample_closed(raw_xy, step_size)
+    xy, ds = resample_open(raw_xy, step_size)
     xy, kappa = smooth_and_curvature(xy, smooth_sigma / ds)
     n = len(xy)
-    total_length = n * ds
+    total_length = (n - 1) * ds
 
     if limits.lat <= 0 or limits.lon <= 0 or limits.accel <= 0:
         raise ValueError("limits.lat, limits.lon, and limits.accel must be positive")
@@ -139,33 +140,27 @@ def sim_track(
     def resistance(v):
         return drag_coeff * v * v + rolling_accel
 
-    # Backward braking pass over repeated copies of the closed lap. Repetition
-    # lets the speed constraint propagate across the start/finish seam.
-    brake_cap = np.tile(v_cap, 4)
-    for i in range(len(brake_cap) - 2, -1, -1):
-        j = i % n
-        k = (i + 1) % n
-        v_ref = min(brake_cap[i], brake_cap[i + 1])
-        a_lat = v_ref * v_ref * abs(kappa[k])
+    # Backward braking pass from the end of the path to the start.
+    for i in range(n - 2, -1, -1):
+        v_ref = min(v_cap[i], v_cap[i + 1])
+        a_lat = v_ref * v_ref * abs(kappa[i + 1])
         grip_fraction = math.sqrt(max(0.0, 1.0 - (a_lat / limits.lat) ** 2))
         tire_brake = min(abs(limits.brake), limits.lon * grip_fraction)
         max_decel = tire_brake + resistance(v_ref)
-        brake_cap[i] = min(brake_cap[i], math.sqrt(max(0.0, brake_cap[i + 1] ** 2 + 2 * max_decel * ds)))
-    v_cap = brake_cap[2 * n:3 * n].copy()
+        v_cap[i] = min(v_cap[i], math.sqrt(max(0.0, v_cap[i + 1] ** 2 + 2 * max_decel * ds)))
 
     #plt.plot(np.arange(n) * ds, v_cap, linestyle="-")
 
     # Forward distance pass. The earlier cap pass ensures each upcoming speed
     # is reachable under braking; this pass limits acceleration and power.
-    v = np.empty(n + 1, dtype=float)
-    a = np.empty(n + 1, dtype=float)
-    t = np.zeros(n + 1, dtype=float)
-    s = np.arange(n + 1, dtype=float) * ds
+    v = np.empty(n, dtype=float)
+    a = np.empty(n, dtype=float)
+    t = np.zeros(n, dtype=float)
+    s = np.arange(n, dtype=float) * ds
     v[0] = min(max(float(initial_speed), 0.0), v_cap[0])
     log_every = max(1, int(round(LOG_INTERVAL_S / DT)))
 
-    for i in range(n):
-        j = (i + 1) % n
+    for i in range(n - 1):
         v0 = v[i]
         a_lat = v0 * v0 * abs(kappa[i])
         grip_fraction = math.sqrt(max(0.0, 1.0 - (a_lat / limits.lat) ** 2))
@@ -173,7 +168,7 @@ def sim_track(
         a_pack = limits.pack_limited_accel(v_to_rpm(v0), car)
         a_drive = min(limits.accel, a_tire, a_pack) - resistance(v0)
         v_accel = math.sqrt(max(0.0, v0 * v0 + 2 * max(a_drive, 0.0) * ds))
-        v[i + 1] = min(v_accel, v_cap[j])
+        v[i + 1] = min(v_accel, v_cap[i + 1])
 
         a[i] = (v[i + 1] ** 2 - v0 ** 2) / (2 * ds)
         mean_v = 0.5 * (v0 + v[i + 1])
@@ -189,8 +184,7 @@ def sim_track(
         if verbose and (i + 1) % log_every == 0:
             log(f"[track] t={t[i + 1]:7.1f} s | s={s[i + 1]:8.1f}/{total_length:.1f} m | v={v[i + 1]:5.1f} m/s")
 
-    # The geometry closes at the initial position; speed is left as the result
-    # of the final distance step (the lap starts at initial_speed, as before).
+    # No distance step follows the last point, so repeat the final acceleration.
     a[-1] = a[-2]
 
     # Keep visualize_on_track compatible by exposing the sampled geometry as
@@ -213,7 +207,7 @@ def sim_track(
     log(f"[track] END: lap time {t[-1]:.2f} s, {n} distance steps, {total_length:.1f} m, solved in {wall:.2f} s wall time")
 
 
-    #plt.plot(np.arange(n) * ds, v[:-1], linestyle="-")
+    #plt.plot(np.arange(n) * ds, v, linestyle="-")
 
 
     return {
@@ -221,6 +215,6 @@ def sim_track(
         "s": s,
         "v": v,
         "a": a,
-        "points": np.vstack((xy, xy[0])),
-        "kappa": np.append(kappa, kappa[-1])
+        "points": xy,
+        "kappa": kappa
     }

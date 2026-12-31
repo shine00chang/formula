@@ -1,5 +1,7 @@
 import copy
 import csv
+import glob
+import os
 import time
 from datetime import datetime
 
@@ -78,7 +80,7 @@ def lap_space_scan (limits_min, limits_max, n_per_axis, car):
         lim_space = out
 
     # 2. Run search
-    track = "2022 Michigan Endurance June - One Lap.csv"
+    track = "datasets/mk12_MIS_tyler_racing_line.csv"
 
     # Convenience function maps relevant inputs and outputs only relevant outputs
     def lap_wrapper (lim):
@@ -221,6 +223,25 @@ def lap_space_visualize (points, score_function, size_axis="power", color_axis="
     
     other_points = other_points + other_schools
 
+    correlate_files = sorted(glob.glob(os.path.join(
+        os.path.dirname(__file__), "correlate_points_????-??-??.csv"
+    )))
+    correlate_points = []
+    if correlate_files:
+        correlate_path = correlate_files[-1]
+        with open(correlate_path, newline="", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                try:
+                    correlate_points.append({
+                        "label": row.get("label", "AS"),
+                        "energy_used": float(row["energy_used"]),
+                        "lap_time": float(row["lap_time"]),
+                    })
+                except (KeyError, TypeError, ValueError):
+                    print(f"[lap space] skipping invalid AS point row: {row}")
+    else:
+        print(f"[lap space] no dated correlate_points CSV found in {os.path.dirname(__file__)}")
+
     energy = np.array([p["energy_used"] for p in points])            # Wh
     lap_time = np.array([p["lap_time"] for p in points])             # s
     axes = {
@@ -256,6 +277,15 @@ def lap_space_visualize (points, score_function, size_axis="power", color_axis="
     for p in other_points:
         ax.annotate(p["label"], (p["energy_used"], p["lap_time"]))
 
+    if correlate_points:
+        ax.scatter(
+            [p["energy_used"] for p in correlate_points],
+            [p["lap_time"] for p in correlate_points],
+            c="red", marker="x", s=90, linewidths=2, label="AS",
+        )
+        for p in correlate_points:
+            ax.annotate(p["label"], (p["energy_used"], p["lap_time"]), color="red")
+
     # Lap-sim points
     # marker size: 30 (lowest accel limit) to 150 (highest)
     ax_min, ax_max = axes[size_axis].min(), axes[size_axis].max()
@@ -267,11 +297,11 @@ def lap_space_visualize (points, score_function, size_axis="power", color_axis="
     if ax_max > ax_min:
         for val, size in ((ax_min, 30), (0.5 * (ax_min + ax_max), 90), (ax_max, 150)):
             ax.scatter([], [], s=size, color="gray", edgecolors="k", linewidths=0.4, label=f"{val:.1f}")
-        ax.legend(labelspacing=0.1, title=axes_label[size_axis], title_fontsize=10,
-                  bbox_to_anchor=(-0.1, 0.1), loc="lower right", borderaxespad=0)
 
     sc = ax.scatter(energy, lap_time, c=axes[color_axis], s=sizes, cmap="plasma",
                     edgecolors="k", linewidths=0.4)
+    ax.legend(labelspacing=0.1, title=axes_label[size_axis], title_fontsize=10,
+              bbox_to_anchor=(-0.1, 0.1), loc="lower right", borderaxespad=0)
     fig.colorbar(sc, ax=ax, label=axes_label[color_axis])
 
     # == Score surface  ==
@@ -319,7 +349,7 @@ if __name__ == "__main__":
 
     # Define seach space
     limit_min = lap_sim.LapLimits()
-    limit_min.lat = 1.8 * 9.8
+    limit_min.lat = 1.3 * 9.8
     limit_min.lon = 1.8 * 9.8
     limit_min.brake = 0.4 * 9.8
     limit_min.accel = 150 * mk12.FDR / (mk12.mass * mk12.wheelR)
